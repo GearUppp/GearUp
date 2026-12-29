@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Каталог автотюнинга</title>
+<meta name="claude:search" content="Прототип каталога автотюнинга для Telegram Mini App. Можно искать товары, фильтровать по марке авто и категории, класть в корзину и оформлять заявку. Похож на магазин автозапчастей и тюнинга внутри мессенджера.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#ecebe7;--card:#fff;--ink:#1d2024;--mute:#6b6f76;--line:#d6d4ce;--acc:#1f5bff;--onacc:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1a1c20;--card:#24272c;--ink:#f0efeb;--mute:#9a9ea6;--line:#34383e;--acc:#5b86ff;--onacc:#0d1220;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1a1c20;--card:#24272c;--ink:#f0efeb;--mute:#9a9ea6;--line:#34383e;--acc:#5b86ff;--onacc:#0d1220;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:84px}
+header{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding:12px 14px 8px;z-index:5}
+h1{font:800 22px/1.1 "Arial Narrow",Impact,system-ui,sans-serif;letter-spacing:-.3px;margin:0 0 10px}
+input{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
+.chip{flex:none;padding:7px 12px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);font:inherit;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+main{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:6px 14px}
+@media(min-width:640px){main{grid-template-columns:repeat(4,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;overflow:hidden;display:flex;flex-direction:column}
+.pic{aspect-ratio:1;background:var(--bg);display:grid;place-items:center;color:var(--mute)}
+.pic svg{width:56%;height:56%}
+.body{padding:10px;display:flex;flex-direction:column;gap:4px;flex:1}
+.fit{color:var(--mute);font-size:12px}
+.name{font-weight:600}
+.price{font-weight:800;font-size:17px;margin-top:auto;padding-top:6px}
+.add{margin-top:6px;padding:9px;border:0;border-radius:6px;background:var(--acc);color:var(--onacc);font:600 14px system-ui,sans-serif;cursor:pointer}
+.add.in{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.empty{grid-column:1/-1;text-align:center;color:var(--mute);padding:40px 0}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--line);display:none}
+#bar button{width:100%;padding:14px;border:0;border-radius:8px;background:var(--acc);color:var(--onacc);font:700 16px system-ui,sans-serif;cursor:pointer}
+#done{position:fixed;inset:0;background:var(--bg);display:none;place-items:center;text-align:center;padding:24px;z-index:9}
+#done pre{text-align:left;background:var(--card);border:1px solid var(--line);padding:12px;border-radius:8px;white-space:pre-wrap;font:13px/1.5 system-ui,sans-serif}
+@media(prefers-reduced-motion:no-preference){.add{transition:background .15s}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Тюнинг-каталог</h1>
+  <input id="q" type="search" placeholder="Поиск: диски, обвес, выхлоп…" aria-label="Поиск">
+  <div class="chips" id="brands" aria-label="Марка"></div>
+  <div class="chips" id="cats" aria-label="Категория"></div>
+</header>
+<main id="list"></main>
+<div id="bar"><button id="go"></button></div>
+<div id="done"><div><h2>Заявка отправлена</h2><p>Менеджер свяжется с вами в Telegram.</p><pre id="sum"></pre></div></div>
+
+<script>
+// ===== ДАННЫЕ: замените на свои товары (или подгрузите из JSON / Google Таблицы) =====
+var PRODUCTS=[
+ {id:1,name:"Кованые диски R19",cat:"Диски",brands:["BMW","Audi"],price:84900},
+ {id:2,name:"Литые диски R17",cat:"Диски",brands:["Toyota","Kia","Hyundai"],price:38500},
+ {id:3,name:"Обвес передний",cat:"Обвесы",brands:["BMW"],price:27900},
+ {id:4,name:"Спойлер на багажник",cat:"Обвесы",brands:["Toyota","Kia"],price:9800},
+ {id:5,name:"Выхлоп кат-бэк",cat:"Выхлоп",brands:["BMW","Audi"],price:56000},
+ {id:6,name:"Глушитель спортивный",cat:"Выхлоп",brands:["Toyota","Hyundai"],price:21400},
+ {id:7,name:"Светодиодные фары",cat:"Свет",brands:["Audi","Hyundai","Kia"],price:31200},
+ {id:8,name:"Ходовые огни DRL",cat:"Свет",brands:["Toyota","BMW"],price:6700}
+];
+var ICONS={
+ "Диски":'<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3"><circle cx="32" cy="32" r="26"/><circle cx="32" cy="32" r="6"/><path d="M32 6v20M32 38v20M6 32h20M38 32h20M14 14l14 14M36 36l14 14M50 14L36 28M28 36L14 50"/></svg>',
+ "Обвесы":'<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3"><path d="M6 40l8-14h28l12 10h4v8H6zM16 48a6 6 0 1012 0M40 48a6 6 0 1012 0"/></svg>',
+ "Выхлоп":'<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 36h34M38 26h12a8 8 0 010 20H38z"/><circle cx="52" cy="36" r="4"/></svg>',
+ "Свет":'<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 14h14a18 18 0 010 36H20zM42 22h14M42 32h14M42 42h14"/></svg>'
+};
+// ======================================================================================
+var tg=window.Telegram&&window.Telegram.WebApp;
+if(tg){tg.ready();tg.expand();if(tg.colorScheme)document.documentElement.setAttribute("data-theme",tg.colorScheme)}
+var $=function(i){return document.getElementById(i)};
+var state={q:"",brand:"Все",cat:"Все"},cart={};
+var brands=["Все"].concat(Array.from(new Set(PRODUCTS.flatMap(function(p){return p.brands}))).sort());
+var cats=["Все"].concat(Array.from(new Set(PRODUCTS.map(function(p){return p.cat}))));
+var rub=function(n){return n.toLocaleString("ru-RU")+" ₽"};
+
+function chips(el,items,key){
+  el.innerHTML="";
+  items.forEach(function(v){
+    var b=document.createElement("button");b.className="chip";b.textContent=v;
+    b.setAttribute("aria-pressed",state[key]===v);
+    b.onclick=function(){state[key]=v;chips(el,items,key);render()};
+    el.appendChild(b);
+  });
+}
+function render(){
+  var q=state.q.trim().toLowerCase();
+  var res=PRODUCTS.filter(function(p){
+    return (state.brand==="Все"||p.brands.indexOf(state.brand)>-1)&&(state.cat==="Все"||p.cat===state.cat)&&(!q||(p.name+" "+p.cat).toLowerCase().indexOf(q)>-1);
+  });
+  var h=res.map(function(p){
+    var inC=cart[p.id];
+    return '<article class="card"><div class="pic">'+ICONS[p.cat]+'</div><div class="body"><div class="fit">'+p.brands.join(", ")+'</div><div class="name">'+p.name+'</div><div class="price">'+rub(p.price)+'</div><button class="add'+(inC?' in':'')+'" data-id="'+p.id+'">'+(inC?'В корзине · убрать':'В корзину')+'</button></div></article>';
+  }).join("");
+  $("list").innerHTML=h||'<div class="empty">Ничего не найдено. Сбросьте фильтры или измените запрос.</div>';
+  bar();
+}
+function bar(){
+  var ids=Object.keys(cart),sum=ids.reduce(function(s,i){return s+cart[i].price},0);
+  $("bar").style.display=ids.length?"block":"none";
+  $("go").textContent="Оформить заявку: "+ids.length+" шт. · "+rub(sum);
+}
+$("list").onclick=function(e){
+  var b=e.target.closest(".add");if(!b)return;
+  var id=+b.dataset.id;
+  if(cart[id])delete cart[id];else cart[id]=PRODUCTS.filter(function(p){return p.id===id})[0];
+  if(tg&&tg.HapticFeedback)tg.HapticFeedback.impactOccurred("light");
+  render();
+};
+$("q").oninput=function(e){state.q=e.target.value;render()};
+$("go").onclick=function(){
+  var items=Object.keys(cart).map(function(i){return cart[i]});
+  var order={items:items.map(function(p){return{id:p.id,name:p.name,price:p.price}}),total:items.reduce(function(s,p){return s+p.price},0)};
+  if(tg&&tg.sendData){tg.sendData(JSON.stringify(order));return}
+  // вне Telegram: показываем итог для проверки
+  $("sum").textContent=items.map(function(p){return p.name+" — "+rub(p.price)}).join("\n")+"\n\nИтого: "+rub(order.total);
+  $("done").style.display="grid";
+};
+chips($("brands"),brands,"brand");chips($("cats"),cats,"cat");render();
+</script>
+</body>
+</html>
