@@ -47,8 +47,9 @@ main{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:6px 14px}
 </header>
 <main id="list"></main>
 <div id="bar"><button id="go"></button></div>
-<div id="done"><div><h2>Заявка отправлена</h2><p>Менеджер свяжется с вами в Telegram.</p><pre id="sum"></pre></div></div>
+<div id="done"><div><h2>Ваш заказ</h2><p>Так будет выглядеть сообщение менеджеру.</p><pre id="sum"></pre></div></div>
 
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
 // ===== ДАННЫЕ: замените на свои товары (или подгрузите из JSON / Google Таблицы) =====
 var PRODUCTS=[
@@ -110,13 +111,17 @@ $("list").onclick=function(e){
   render();
 };
 $("q").oninput=function(e){state.q=e.target.value;render()};
+var MANAGER="katmandusmoll"; // ник в Telegram без @, например "ivan_tuning"
 $("go").onclick=function(){
   var items=Object.keys(cart).map(function(i){return cart[i]});
-  var order={items:items.map(function(p){return{id:p.id,name:p.name,price:p.price}}),total:items.reduce(function(s,p){return s+p.price},0)};
-  if(tg&&tg.sendData){tg.sendData(JSON.stringify(order));return}
-  // вне Telegram: показываем итог для проверки
-  $("sum").textContent=items.map(function(p){return p.name+" — "+rub(p.price)}).join("\n")+"\n\nИтого: "+rub(order.total);
-  $("done").style.display="grid";
+  var total=items.reduce(function(s,p){return s+p.price},0);
+  var text="Здравствуйте! Хочу заказать:\n"+items.map(function(p,i){return (i+1)+". "+p.name+" — "+rub(p.price)}).join("\n")+"\n\nИтого: "+rub(total);
+  if(!MANAGER){
+    $("sum").textContent=text+"\n\n(Укажите ник менеджера в переменной MANAGER в коде)";
+    $("done").style.display="grid";return;
+  }
+  var url="https://t.me/"+MANAGER+"?text="+encodeURIComponent(text);
+  if(tg&&tg.openTelegramLink)tg.openTelegramLink(url);else window.open(url,"_blank");
 };
 chips($("brands"),brands,"brand");chips($("cats"),cats,"cat");render();
 </script>
