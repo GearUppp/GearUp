@@ -36,13 +36,23 @@ main{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:6px 14px}
 #done{position:fixed;inset:0;background:var(--bg);display:none;place-items:center;text-align:center;padding:24px;z-index:9}
 #done pre{text-align:left;background:var(--card);border:1px solid var(--line);padding:12px;border-radius:8px;white-space:pre-wrap;font:13px/1.5 system-ui,sans-serif}
 @media(prefers-reduced-motion:no-preference){.add{transition:background .15s}}
+#home{display:none;grid-template-columns:1fr;gap:12px;padding:20px 14px}
+.tile{padding:26px 18px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);text-align:left;font:inherit;cursor:pointer}
+.tile b{display:block;font:800 22px/1.1 "Arial Narrow",Impact,system-ui,sans-serif;margin-bottom:6px}
+.tile span{color:var(--mute);font-size:14px}
+.tile:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 </style>
 </head>
 <body>
+<div id="home"><h1>Тюнинг-каталог</h1>
+<button class="tile" data-t="suv"><b>Внедорожник</b><span>Подвеска, свет, шноркели, фаркопы и многое другое</span></button>
+<button class="tile" data-t="car"><b>Легковое авто</b><span>Стропы и канаты</span></button></div>
 <header>
   <h1>Тюнинг-каталог</h1>
+  <div class="chips" id="tabs"></div>
   <input id="q" type="search" placeholder="Поиск: диски, обвес, выхлоп…" aria-label="Поиск">
   <div class="chips" id="brands" aria-label="Марка"></div>
+  <div class="chips" id="models" aria-label="Модель"></div>
   <div class="chips" id="cats" aria-label="Категория"></div>
 </header>
 <main id="list"></main>
@@ -51,51 +61,93 @@ main{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:6px 14px}
 
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
-// ===== ДАННЫЕ: замените на свои товары (или подгрузите из JSON / Google Таблицы) =====
-var PRODUCTS=[
- {id:1,name:"Кованые диски R19",cat:"Диски",brands:["BMW","Audi"],price:84900},
- {id:2,name:"Литые диски R17",cat:"Диски",brands:["Toyota","Kia","Hyundai"],price:38500},
- {id:3,name:"Обвес передний",cat:"Обвесы",brands:["BMW"],price:27900},
- {id:4,name:"Спойлер на багажник",cat:"Обвесы",brands:["Toyota","Kia"],price:9800},
- {id:5,name:"Выхлоп кат-бэк",cat:"Выхлоп",brands:["BMW","Audi"],price:56000},
- {id:6,name:"Глушитель спортивный",cat:"Выхлоп",brands:["Toyota","Hyundai"],price:21400},
- {id:7,name:"Светодиодные фары",cat:"Свет",brands:["Audi","Hyundai","Kia"],price:31200},
- {id:8,name:"Ходовые огни DRL",cat:"Свет",brands:["Toyota","BMW"],price:6700}
-];
-var ICONS={
- "Диски":'<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3"><circle cx="32" cy="32" r="26"/><circle cx="32" cy="32" r="6"/><path d="M32 6v20M32 38v20M6 32h20M38 32h20M14 14l14 14M36 36l14 14M50 14L36 28M28 36L14 50"/></svg>',
- "Обвесы":'<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3"><path d="M6 40l8-14h28l12 10h4v8H6zM16 48a6 6 0 1012 0M40 48a6 6 0 1012 0"/></svg>',
- "Выхлоп":'<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 36h34M38 26h12a8 8 0 010 20H38z"/><circle cx="52" cy="36" r="4"/></svg>',
- "Свет":'<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 14h14a18 18 0 010 36H20zM42 22h14M42 32h14M42 42h14"/></svg>'
-};
-// ======================================================================================
+// ===== ТОВАРЫ: пока пусто. Формат одной позиции: =====
+// {id:1,name:"Амортизатор газовый передний",cat:"Подвеска/Лифт/Амортизаторы/Газовые",brands:["Toyota"],models:["Land Cruiser 200"],price:12900}
+var PRODUCTS=[];
+
+// ===== КАТЕГОРИИ (строка = конечная, [название,[вложенные]] = с подкатегориями) =====
+var CATS=[
+"Пневмоподвеска","Автоматический дефлятор","Боди-лифт","Кронштейны","Кнопки, розетки, панели","Карданные валы и проставки колёс",
+"Мангалы","Электровентиляторы охлаждения","Расширители арок","Муфты переднего моста (хабы)","Генератор 150 А","Фаркопы",
+["Светодиодный свет",["Комбинированный свет","Дальний свет","Светодиодные балки","Ближний свет","Поисковый свет"]],
+"Буксировочные крюки","Защитные кейсы","Грузовые сумки и боксы на крышу","Песочные трапы","Шноркели","Цепи противоскольжения","Рулевые демпферы",
+["Стропы и канаты",["Динамические стропы","Синтетический трос для лебёдки","Буксировочные стропы","Защита для деревьев"]],
+["Подвеска",[
+ ["Лифт",["Пневмолифт","Ремкомплекты втулок","Кастер-комплекты","Проставки пружин","Пружины","Рессоры","Тяги Панара",
+  ["Амортизаторы",["Газовые","Масляные"]],"Стойки стабилизатора","Стремянки и серьги","Лифт-комплекты"]],
+ ["Штатная",["Пневмоподвеска штатная","Пружины штатные",["Амортизаторы штатные",["Газовые","Масляные"]],"Усиленные штатные комплекты"]]
+]],
+"Рулевые тяги","Колёсные гайки и шпильки","Рамы под лебёдку"];
+
+// ===== МАРКИ И МОДЕЛИ =====
+var CARS={
+"Chevrolet":"Chevy Niva (1998-2013)","Dodge":"RAM","FIAT":"Fullback 2016+","Ford":"Ranger",
+"ГАЗ":"Соболь;Соболь Баргузин","Hyundai":"Galloper (1991-2003)","Isuzu":"D-MAX",
+"Jeep":"Grand Cherokee WJ (1998-2004);Grand Cherokee ZJ (1992-1998);Wrangler JK 2006+;Wrangler JL 2018+;Wrangler TJ (1997-2006)",
+"KIA":"Sorento (2003-2008);Sportage (1993-2004)","Land Rover":"Defender (1983-2013)","Mazda":"B2500 (2000-2007);BT-50 (2006-2013)",
+"Mercedes Benz":"G-Class",
+"Mitsubishi":"L200 1996-2005;L200 2005-2015;L200 2015+;L200 2019+;Pajero I;Pajero II;Pajero III;Pajero IV;Pajero Sport I;Pajero Sport II;Pajero Sport III 2015+",
+"Nissan":"NP300 (2008-2013);Navara D22 (1997-2013);Navara D40 (2004-2009);Navara D40 (2010-2014);Pathfinder R51 (2005-2012);Patrol Y60 (1987-1997);Patrol Y61 (1997-2013);Terrano",
+"Renault":"Duster","SsangYong":"Actyon;Korando II (1996-2006);Kyron;Musso (1997-2013);Rexton 1 (2001-2007);Rexton 2 (2006-2012);Rexton XVT (2012-2017)",
+"Suzuki":"Escudo;Grand Vitara 1988-2005;Grand Vitara 2005+;Jimny (1981-1998);Jimny (1998-2018);Vitara 1988+","Tagaz":"Tager (2008-2014)",
+"Toyota":"4Runner (1988-1997);4Runner (1996-2002);Hilux 1983-1997;Hilux 1997-2005;Hilux (2005-2014);Hilux 2015+;Hilux 2020+;FJ Cruiser;Fortuner 2015+;Land Cruiser 60;Land Cruiser 70 (1990-1996);Land Cruiser 72;Land Cruiser 73 (1990-1996);Land Cruiser 76/78 (2007+);Land Cruiser 78 (1990-1996);Land Cruiser 79 (1984+);Land Cruiser 80 (1988-1998);Land Cruiser 100;Land Cruiser 105 (1998-2006);Land Cruiser 200;Land Cruiser 300;Land Cruiser Prado 90;Land Cruiser Prado 95;Land Cruiser Prado 120;Land Cruiser Prado 150;Tundra 2007-2013",
+"УАЗ":"Барс 1999+;Буханка (1958+);3151 (1972+);Фермер (39094);Хантер 2003+;Патриот (2005-2014);Патриот 2015-2018;Патриот 2019+;Патриот Пикап 2008+;Профи;Симбир (2000-2005)",
+"ВАЗ":"Нива Тревел;Нива (1977-2013)","Volkswagen":"Amarok (2010+)"};
+// ======================================================
+
 var tg=window.Telegram&&window.Telegram.WebApp;
 if(tg){tg.ready();tg.expand();if(tg.colorScheme)document.documentElement.setAttribute("data-theme",tg.colorScheme)}
 var $=function(i){return document.getElementById(i)};
-var state={q:"",brand:"Все",cat:"Все"},cart={};
-var brands=["Все"].concat(Array.from(new Set(PRODUCTS.flatMap(function(p){return p.brands}))).sort());
-var cats=["Все"].concat(Array.from(new Set(PRODUCTS.map(function(p){return p.cat}))));
 var rub=function(n){return n.toLocaleString("ru-RU")+" ₽"};
+function conv(a){return a.map(function(x){return typeof x==="string"?{n:x,c:[]}:{n:x[0],c:conv(x[1])}})}
+var TREE=conv(CATS);
+var state={q:"",brand:"",model:"",path:[],type:"",tab:"all"},cart={};
+function kids(path){var n=state.type==="car"?TREE.filter(function(x){return x.n==="Стропы и канаты"}):TREE;path.forEach(function(k){n=n.filter(function(x){return x.n===k})[0].c});return n}
 
-function chips(el,items,key){
+function row(el,items,onpick,pressed){
   el.innerHTML="";
-  items.forEach(function(v){
-    var b=document.createElement("button");b.className="chip";b.textContent=v;
-    b.setAttribute("aria-pressed",state[key]===v);
-    b.onclick=function(){state[key]=v;chips(el,items,key);render()};
+  items.forEach(function(it){
+    var b=document.createElement("button");b.className="chip";b.textContent=it.t;
+    b.setAttribute("aria-pressed",!!it.on);b.onclick=function(){it.f();draw()};
     el.appendChild(b);
   });
 }
+function draw(){
+  var home=!state.type;
+  $("home").style.display=home?"grid":"none";
+  document.querySelector("header").style.display=home?"none":"";
+  $("list").style.display=home?"none":"";
+  $("cats").style.display=state.tab==="cat"?"":"none";
+  row($("tabs"),[{t:"← Главная",on:false,f:function(){state.type="";state.path=[];state.brand="";state.model=""}},
+    {t:"Все товары",on:state.tab==="all",f:function(){state.tab="all"}},
+    {t:"Каталог",on:state.tab==="cat",f:function(){state.tab="cat";state.path=[]}}]);
+  var bs=[{t:"Все марки",on:!state.brand,f:function(){state.brand="";state.model=""}}];
+  Object.keys(CARS).forEach(function(b){bs.push({t:b,on:state.brand===b,f:function(){state.brand=b;state.model=""}})});
+  row($("brands"),bs);
+  var ms=[];
+  if(state.brand){
+    ms.push({t:"Все модели",on:!state.model,f:function(){state.model=""}});
+    CARS[state.brand].split(";").forEach(function(m){ms.push({t:m,on:state.model===m,f:function(){state.model=m}})});
+  }
+  row($("models"),ms);
+  var cs=[];
+  if(state.path.length)cs.push({t:"↑ "+state.path[state.path.length-1],on:true,f:function(){state.path.pop()}});
+  else cs.push({t:"Все категории",on:true,f:function(){}});
+  kids(state.path).forEach(function(k){cs.push({t:k.n,on:false,f:function(){state.path.push(k.n)}})});
+  row($("cats"),cs);
+  render();
+}
 function render(){
-  var q=state.q.trim().toLowerCase();
+  var q=state.q.trim().toLowerCase(),key=state.tab==="cat"?state.path.join("/"):"";
   var res=PRODUCTS.filter(function(p){
-    return (state.brand==="Все"||p.brands.indexOf(state.brand)>-1)&&(state.cat==="Все"||p.cat===state.cat)&&(!q||(p.name+" "+p.cat).toLowerCase().indexOf(q)>-1);
+    return (state.type==="suv"||p.cat.indexOf("Стропы и канаты")===0)&&(!state.brand||p.brands.indexOf(state.brand)>-1)&&(!state.model||(p.models||[]).indexOf(state.model)>-1)&&
+      (!key||p.cat===key||p.cat.indexOf(key+"/")===0)&&(!q||(p.name+" "+p.cat).toLowerCase().indexOf(q)>-1);
   });
   var h=res.map(function(p){
     var inC=cart[p.id];
-    return '<article class="card"><div class="pic">'+ICONS[p.cat]+'</div><div class="body"><div class="fit">'+p.brands.join(", ")+'</div><div class="name">'+p.name+'</div><div class="price">'+rub(p.price)+'</div><button class="add'+(inC?' in':'')+'" data-id="'+p.id+'">'+(inC?'В корзине · убрать':'В корзину')+'</button></div></article>';
+    return '<article class="card"><div class="pic"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3"><rect x="10" y="14" width="44" height="36" rx="4"/><circle cx="24" cy="28" r="5"/><path d="M10 44l14-10 10 8 8-6 12 8"/></svg></div><div class="body"><div class="fit">'+p.brands.join(", ")+'</div><div class="name">'+p.name+'</div><div class="price">'+rub(p.price)+'</div><button class="add'+(inC?' in':'')+'" data-id="'+p.id+'">'+(inC?'В корзине · убрать':'В корзину')+'</button></div></article>';
   }).join("");
-  $("list").innerHTML=h||'<div class="empty">Ничего не найдено. Сбросьте фильтры или измените запрос.</div>';
+  $("list").innerHTML=h||'<div class="empty">'+(PRODUCTS.length?'Ничего не найдено. Сбросьте фильтры или измените запрос.':'Товаров пока нет. Каталог готов, остаётся добавить позиции в список PRODUCTS.')+'</div>';
   bar();
 }
 function bar(){
@@ -111,19 +163,16 @@ $("list").onclick=function(e){
   render();
 };
 $("q").oninput=function(e){state.q=e.target.value;render()};
-var MANAGER="katmandusmoll"; // ник в Telegram без @, например "ivan_tuning"
+var MANAGER="katmandusmoll"; // ник в Telegram без @
 $("go").onclick=function(){
   var items=Object.keys(cart).map(function(i){return cart[i]});
   var total=items.reduce(function(s,p){return s+p.price},0);
   var text="Здравствуйте! Хочу заказать:\n"+items.map(function(p,i){return (i+1)+". "+p.name+" — "+rub(p.price)}).join("\n")+"\n\nИтого: "+rub(total);
-  if(!MANAGER){
-    $("sum").textContent=text+"\n\n(Укажите ник менеджера в переменной MANAGER в коде)";
-    $("done").style.display="grid";return;
-  }
   var url="https://t.me/"+MANAGER+"?text="+encodeURIComponent(text);
   if(tg&&tg.openTelegramLink)tg.openTelegramLink(url);else window.open(url,"_blank");
 };
-chips($("brands"),brands,"brand");chips($("cats"),cats,"cat");render();
+$("home").onclick=function(e){var b=e.target.closest(".tile");if(!b)return;state.type=b.dataset.t;state.path=[];state.tab="all";draw()};
+draw();
 </script>
 </body>
 </html>
